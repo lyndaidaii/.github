@@ -1,4 +1,4 @@
-name: Reusable Marketplace OIDC exchange repro
+name: Reusable Marketplace OIDC publish repro
 
 on:
   workflow_call:
@@ -8,12 +8,36 @@ permissions:
   id-token: write
 
 jobs:
-  exchange:
+  publish:
     runs-on: ubuntu-latest
     environment: Test
+    env:
+      PUBLISHER: lynndaidai
+      VSCE_MARKETPLACE_URL: https://marketplace.vsallin.net
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Exchange token from reusable workflow
-        run: python .github/scripts/oidc-reusable-repro.py 401
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install vsce
+        run: npm install -g @vscode/vsce@4.0.1-1
+
+      - name: Prepare test extension
+        working-directory: oidc-publish-test
+        run: |
+          version="0.$(date -u +%Y%m%d).$(date -u +%H%M%S)1"
+          jq --arg publisher "$PUBLISHER" --arg version "$version" \
+            '.name = "oidc-publish-test" | .publisher = $publisher | .version = $version' \
+            package.json > package.tmp.json
+          mv package.tmp.json package.json
+          echo "Publishing $PUBLISHER.oidc-publish-test@$version"
+
+      - name: Publish from reusable workflow with OIDC
+        working-directory: oidc-publish-test
+        run: |
+          vsce package --no-dependencies --skip-license --allow-missing-repository
+          vsce publish --oidc --packagePath ./*.vsix
